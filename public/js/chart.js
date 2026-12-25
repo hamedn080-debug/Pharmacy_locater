@@ -4,11 +4,23 @@
  * A small line chart drawn with SVG, no library.
  * series: [{key, label, color}], rows: [{day: '2026-12-25', [key]: number}]
  * width: about the width of the card, so that the text keeps its size.
+ * The buttons show the last 7 or all 14 days.
  * The pointer or the arrow keys show the numbers of one day; the table below has all of them.
  */
-function lineChart({ title, rows, series, width: W = 640 }) {
+function lineChart({ title, rows: all, series, width }) {
+    const body = el('.chart-body');
+    const buttons = [14, 7].map((days) => el('button', { type: 'button', onclick: () => pick(days) }, t('last_days', { n: days })));
+    const pick = (days) => {
+        buttons.forEach((b, i) => b.setAttribute('aria-pressed', [14, 7][i] === days));
+        body.replaceChildren(...drawLines({ title, rows: all.slice(-days), series, W: width }));
+    };
+    pick(14);
+    return el('section.card.chart', {}, el('header', {}, el('h2', {}, title), el('.segments', {}, buttons)), body);
+}
+
+function drawLines({ title, rows, series, W }) {
     const NS = 'http://www.w3.org/2000/svg';
-    const H = 230, L = 34, R = 26, T = 14, B = 28;
+    const H = 250, L = 40, R = 22, T = 14, B = 30;
     const make = (tag, attributes, ...children) => {
         const node = document.createElementNS(NS, tag);
         for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
@@ -26,15 +38,17 @@ function lineChart({ title, rows, series, width: W = 640 }) {
         svg.append(make('line', { x1: L, x2: W - R, y1: y(n), y2: y(n), class: 'grid' }), make('text', { x: L - 8, y: y(n) + 4, 'text-anchor': 'end' }, String(n)));
     }
     rows.forEach((r, i) => {
-        if ((rows.length - 1 - i) % 3 === 0) svg.append(make('text', { x: x(i), y: H - 8, 'text-anchor': 'middle' }, short(r.day)));
+        if (rows.length <= 7 || (rows.length - 1 - i) % 2 === 0) svg.append(make('text', { x: x(i), y: H - 8, 'text-anchor': 'middle' }, short(r.day)));
     });
-    for (const s of series) {
-        const points = rows.map((r, i) => `${x(i)},${y(r[s.key])}`);
+    const NSid = 'fade' + Math.random().toString(36).slice(2, 7);
+    series.forEach((s, k) => {
+        const path = smooth(rows.map((r, i) => [x(i), y(r[s.key])]));
         svg.append(
-            make('path', { d: `M${x(0)},${y(0)}L${points.join('L')}L${x(rows.length - 1)},${y(0)}Z`, fill: s.color, opacity: 0.1 }),
-            make('path', { d: 'M' + points.join('L'), fill: 'none', stroke: s.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }),
+            make('linearGradient', { id: NSid + k, x2: 0, y2: 1 }, make('stop', { 'stop-color': s.color, 'stop-opacity': 0.28 }), make('stop', { offset: 1, 'stop-color': s.color, 'stop-opacity': 0.02 })),
+            make('path', { d: `${path}L${x(rows.length - 1)},${y(0)}L${x(0)},${y(0)}Z`, fill: `url(#${NSid + k})` }),
+            make('path', { d: path, fill: 'none', stroke: s.color, 'stroke-width': 2.5, 'stroke-linecap': 'round' }),
         );
-    }
+    });
     const cross = make('line', { y1: T, y2: H - B, class: 'cross' });
     const dots = series.map((s) => make('circle', { r: 5, fill: s.color, class: 'dot' }));
     const marks = make('g', { visibility: 'hidden' }, cross, ...dots);
@@ -66,10 +80,26 @@ function lineChart({ title, rows, series, width: W = 640 }) {
         if (event.key === 'ArrowRight') show(at + 1);
     });
 
-    return el('section.card.chart', {},
-        el('.bar', {}, el('h2', {}, title), series.length > 1 && el('.legend', {}, series.map((s) => el('span', {}, el('i', { style: 'background:' + s.color }), s.label)))),
+    return [
         plot,
-        el('details', {}, el('summary', {}, t('as_table')), table([t('day'), ...series.map((s) => s.label)], rows.map((r) => [short(r.day), ...series.map((s) => r[s.key])]).reverse())));
+        series.length > 1 && el('.legend', {}, series.map((s) => el('span', {}, el('i', { style: 'background:' + s.color }), s.label))),
+        el('details', {}, el('summary', {}, t('as_table')), table([t('day'), ...series.map((s) => s.label)], rows.map((r) => [short(r.day), ...series.map((s) => r[s.key])]).reverse())),
+    ].filter(Boolean);
+}
+
+/** A smooth curve that never rises above or falls below the real numbers (monotone cubic). */
+function smooth(p) {
+    const slope = p.slice(1).map(([x, y], i) => (y - p[i][1]) / (x - p[i][0]));
+    const tangent = p.map((_, i) => {
+        if (i === 0) return slope[0];
+        if (i === p.length - 1) return slope[i - 1];
+        return slope[i - 1] * slope[i] <= 0 ? 0 : (2 * slope[i - 1] * slope[i]) / (slope[i - 1] + slope[i]);
+    });
+    return p.reduce((d, [x, y], i) => {
+        if (i === 0) return `M${x},${y}`;
+        const h = (x - p[i - 1][0]) / 3;
+        return `${d}C${p[i - 1][0] + h},${p[i - 1][1] + tangent[i - 1] * h} ${x - h},${y - tangent[i] * h} ${x},${y}`;
+    }, '');
 }
 
 /** The top of the axis: 4, 8, 12, 20, 40 ... so that a quarter of it is a whole number. */

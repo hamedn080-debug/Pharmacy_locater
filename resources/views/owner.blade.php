@@ -1,4 +1,4 @@
-@extends('layouts.panel', ['title' => __('ui.owner'), 'tabs' => ['today' => 'home', 'stock' => 'box', 'logs' => 'list', 'messages' => 'chat', 'pharmacy' => 'store']])
+@extends('layouts.panel', ['title' => __('ui.owner'), 'tabs' => ['today' => 'home', 'bookings' => 'bag', 'stock' => 'box', 'logs' => 'list', 'messages' => 'chat', 'pharmacy' => 'store']])
 @section('head')
     @include('partials.map-css')
 @endsection

@@ -38,3 +38,4 @@ Demo accounts: `admin@`, `owner1@`, `customer1@example.com`, password `password`
 
 - All pharmacies, people, prices and stock in the seeders are **invented demo data**.
 - Never commit `.env`.
+- The Tajawal font in `public/fonts` is under the SIL Open Font License (see `OFL.txt` there).

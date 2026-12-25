@@ -7,48 +7,60 @@ let current = null;
 const post = (path, body = {}) => api(path, { method: 'POST', body });
 const mine = (path) => `owner/pharmacies/${current.id}/${path}`;
 
-/* Today */
+const wide = innerWidth >= 900;
+
+/* Dashboard */
 
 async function today() {
-    const [board, { reservations }] = await Promise.all([api(mine('dashboard')), api(mine('reservations'))]);
+    setTitle(t('page_dashboard') + ' · ' + current.name_ar);
+    const board = await api(mine('dashboard'));
     return [
         el('.stats', {},
-            stat('coral', 'ticket', t('pickups'), board.active_reservations),
-            stat('violet', 'box', t('low_stock'), board.low_stock.length),
-            stat('amber', 'calendar', t('expiring_short'), board.expiring.length),
-            stat('purple', 'chat', t('open_messages'), board.open_messages)),
-        el('section.card', {}, el('h2', {}, t('pickups')), reservations.length
-            ? table([t('col_medicine'), t('quantity'), t('col_customer'), t('total'), t('valid_until'), ''], reservations.map(pickup))
-            : el('p.empty', {}, t('no_pickups'))),
-        el('.columns', {},
-            lineChart({ title: t('chart_units'), width: innerWidth < 900 ? 420 : 560, rows: board.daily, series: [{ key: 'units', label: t('units_word'), color: '#8f44f6' }] }),
-            el('section.card', {}, el('h2', {}, t('expiring')), board.expiring.length ? board.expiring.map(expiring) : el('p.empty', {}, t('no_expiring')))),
-        el('.columns', {},
-            el('section.card', {}, el('h2', {}, t('low_stock')), board.low_stock.length ? board.low_stock.map((i) => el('.item', {},
-                el('.item-main', {}, el('h3', {}, i.label), el('p.muted', {}, t('low_line', { n: i.available, level: i.reorder_level }))),
-                el('button', { type: 'button', onclick: () => addBatch(i) }, t('add_batch')))) : el('p.empty', {}, t('no_low'))),
-            el('section.card', {}, el('h2', {}, t('waiting')), board.waiting.length ? board.waiting.map((w) => el('.item', {},
-                el('.item-main', {}, el('h3', {}, w.medicine)), el('span.pill', {}, t('people', { n: w.people })))) : el('p.empty', {}, t('no_waiting')))),
+            stat('violet', 'bag', t('pickups'), board.active_reservations),
+            stat('amber', 'chart', t('low_stock'), board.low_stock.length),
+            stat('violet2', 'calendar', t('expiring_short'), board.expiring.length),
+            stat('coral', 'chat', t('open_messages'), board.open_messages)),
+        el('.board', {},
+            lineChart({ title: t('chart_units'), width: wide ? 640 : 420, rows: board.daily, series: [{ key: 'units', label: t('units_word'), color: '#7d2fb8' }] }),
+            el('section.card.lines', {}, el('header', {}, el('h2', {}, t('expiring'))), board.expiring.length ? board.expiring.map(expiring) : el('p.empty', {}, t('no_expiring')))),
+        el('.board', {},
+            feed(t('low_stock'), t('available_n'), board.low_stock.map((i, k) => ({ icon: 'box', color: ['coral', 'violet'][k % 2], title: i.label, sub: t('reorder_level') + ' ' + i.reorder_level, side: i.available })), t('no_low')),
+            feed(t('waiting'), t('people_short'), board.waiting.map((w, k) => ({ icon: 'user', color: ['violet', 'coral'][k % 2], title: w.medicine, sub: t('waiting_sub'), side: w.people })), t('no_waiting'))),
     ];
 }
 
+/* Reservations */
+
+const bookings = async () => {
+    setTitle(t('page_bookings'));
+    return tablePage({
+        choices: { label: t('m_dispensing'), options: [{ value: '', label: t('all') }, { value: 'otc', label: t('otc') }, { value: 'prescription', label: t('prescription') }] },
+        search: t('find_booking'),
+        action: { label: t('refresh'), run: (reload) => reload() },
+        load: async (text, kind) => {
+            const { reservations } = await api(mine('reservations'));
+            if (!reservations.length) return t('no_pickups');
+            const rows = matching(reservations, text, 'medicine', 'customer', 'phone').filter((r) => !kind || r.dispensing_type === kind);
+            return rows.length ? { heads: [t('col_medicine'), t('col_customer'), t('f_phone'), t('quantity'), t('total_short'), t('valid_until'), t('col_state'), ''], rows: rows.map(pickup) } : t('no_match');
+        },
+    });
+};
+
 function pickup(r) {
     return [
-        [el('b', {}, r.medicine), r.dispensing_type === 'prescription' && el('span.pill.limited', {}, t('prescription'))],
-        r.quantity,
-        [r.customer, ' ', el('a', { href: 'tel:' + r.phone, dir: 'ltr' }, r.phone ?? '')],
-        money(r.quantity * r.unit_price),
-        el('span.pill.available', {}, clock(r.expires_at)),
-        el('.actions', {},
-            el('button.primary', {
+        nameCell(r.medicine, t('until', { time: clock(r.expires_at) })),
+        r.customer, el('a', { href: 'tel:' + r.phone, dir: 'ltr' }, r.phone ?? ''), r.quantity, money(r.quantity * r.unit_price), clock(r.expires_at),
+        r.dispensing_type === 'prescription' ? el('span.pill.limited', {}, t('prescription')) : el('span.pill.available', {}, t('status_active')),
+        el('.acts', {},
+            el('button.act.violet', {
                 type: 'button',
                 onclick: () => formDialog({
                     title: t('hand_over'), note: `${r.medicine}، ${t('units', { n: r.quantity })}`, submit: t('hand_over'),
                     fields: [{ name: 'code', label: t('code'), help: t('code_help'), minlength: 8, maxlength: 8, dir: 'ltr', autocomplete: 'off', autocapitalize: 'characters' }],
                     onsubmit: async (values) => { await post(`owner/reservations/${r.id}/pick-up`, values); toast(t('handed_over')); open(); },
                 }),
-            }, t('hand_over')),
-            el('button', {
+            }, t('hand_over_short')),
+            el('button.act.coral', {
                 type: 'button',
                 onclick: () => formDialog({
                     title: t('refuse_title'), submit: t('refuse_title'), danger: true,
@@ -64,7 +76,7 @@ function expiring(b) {
     return el('.item', {},
         el('.item-main', {}, el('h3', {}, b.label), el('p.muted', {}, el('bdi', {}, b.batch_number), '، ', t('units', { n: b.quantity })),
             el('span.pill.' + (b.stage === 'expired' ? 'bad' : 'limited'), {}, text)),
-        b.stage === 'expired' && el('button', {
+        b.stage === 'expired' && el('button.act.coral', {
             type: 'button',
             onclick: () => confirmDialog(t('dispose'), t('dispose_sure', { n: b.quantity, batch: b.batch_number }), t('dispose'), async () => {
                 await post(`owner/batches/${b.batch_id}/dispose`);
@@ -76,33 +88,36 @@ function expiring(b) {
 
 /* Stock */
 
-async function stock() {
-    const { items } = await api(mine('inventory'));
-    const list = table([t('col_medicine'), t('available_n'), t('held_n'), t('shelf_n'), t('price'), t('col_state'), ''], items.map(stockItem));
-    const filter = el('input', {
-        type: 'search', placeholder: t('filter_stock'), 'aria-label': t('filter_stock'),
-        oninput: () => list.querySelectorAll('tbody tr').forEach((row, i) => {
-            row.hidden = !(items[i].name_ar + ' ' + items[i].name_en).toLowerCase().includes(filter.value.trim().toLowerCase());
-        }),
+const HIDDEN = { expired: 'bad', out_of_stock: 'bad', medicine_inactive: 'none', pharmacy_not_approved: 'none', pharmacy_closed: 'none' };
+const isLow = (i) => !i.hidden_because && i.available < i.reorder_level;
+
+const stock = async () => {
+    setTitle(t('page_stock'));
+    return tablePage({
+        choices: { label: t('col_state'), options: [{ value: '', label: t('all') }, { value: 'ok', label: t('level_available') }, { value: 'low', label: t('low_stock') }, { value: 'hidden', label: t('not_visible') }] },
+        search: t('filter_stock'),
+        action: { label: t('add_medicine'), run: addMedicine },
+        load: async (text, state) => {
+            const { items } = await api(mine('inventory'));
+            if (!items.length) return t('empty_stock');
+            const rows = matching(items, text, 'name_ar', 'name_en').filter((i) => !state || state === (i.hidden_because ? 'hidden' : isLow(i) ? 'low' : 'ok'));
+            return rows.length ? { heads: [t('col_medicine'), t('available_n'), t('held_n'), t('shelf_n'), t('price'), t('col_state'), ''], rows: rows.map(stockItem) } : t('no_match');
+        },
     });
-    return el('section.card', {},
-        el('.bar', {}, filter, el('button.primary', { type: 'button', onclick: addMedicine }, t('add_medicine'))),
-        items.length ? list : el('p.empty', {}, t('empty_stock')));
-}
+};
 
 function stockItem(i) {
     return [
-        [el('.name', {}, medicineArt(i.dosage_form), el('', {}, el('b', {}, i.name_ar), el('small', {}, el('bdi', {}, i.name_en)))),
-            i.batches.length > 0 && el('details', {}, el('summary', {}, t('batches', { n: i.batches.length })), i.batches.map((b) => el('p.batch', {},
-                el('bdi', {}, b.batch_number), el('span', {}, b.expiry_date.slice(0, 10)), el('span', {}, t('units', { n: b.quantity })),
-                el('button', { type: 'button', onclick: () => countBatch(b) }, t('count')))))],
-        el('b', {}, i.available), i.held, i.shelf, Number(i.price).toLocaleString('en'),
-        i.hidden_because ? el('span.pill.none', { title: t('hidden_' + i.hidden_because) }, t('short_' + i.hidden_because))
-            : i.available < i.reorder_level ? el('span.pill.limited', {}, t('low_stock')) : el('span.pill.available', {}, t('level_available')),
-        el('.actions', {},
-            el('button.primary', { type: 'button', onclick: () => sell(i) }, t('sell')),
-            el('button', { type: 'button', onclick: () => addBatch(i) }, t('add_batch')),
-            el('button', { type: 'button', onclick: () => editItem(i) }, t('edit_price'))),
+        nameCell(i.name_ar, el('bdi', {}, i.name_en), i.batches.length > 0 && el('details', {}, el('summary', {}, t('batches', { n: i.batches.length })), i.batches.map((b) => el('p.batch', {},
+            el('bdi', {}, b.batch_number), el('span', {}, b.expiry_date.slice(0, 10)), el('span', {}, t('units', { n: b.quantity })),
+            el('button.link', { type: 'button', onclick: () => countBatch(b) }, t('count')))))),
+        i.available, i.held, i.shelf, Number(i.price).toLocaleString('en'),
+        i.hidden_because ? el('span.pill.' + HIDDEN[i.hidden_because], { title: t('hidden_' + i.hidden_because) }, t('short_' + i.hidden_because))
+            : el('span.pill.' + (isLow(i) ? 'limited' : 'available'), {}, t(isLow(i) ? 'low_stock' : 'level_available')),
+        el('.acts', {},
+            el('button.act.violet', { type: 'button', onclick: () => sell(i) }, t('sell')),
+            el('button.act.coral', { type: 'button', onclick: () => addBatch(i) }, t('add_batch')),
+            el('button.act.plain', { type: 'button', onclick: () => editItem(i) }, t('price_short'))),
     ];
 }
 
@@ -184,22 +199,35 @@ function countBatch(b) {
 
 /* Audit log */
 
-async function logs() {
-    const { logs: rows } = await api(mine('logs'));
-    if (!rows.length) return el('p.empty', {}, t('no_logs'));
-    const signed = (n) => el('bdi', { dir: 'ltr' }, n > 0 ? '+' + n : String(n));
-    const color = { stock_in: 'available', dispense: 'violet', hold: 'limited', release: 'none', adjustment: 'violet', expired_disposal: 'bad' };
-    return el('section.card', {}, table(['col_time', 'col_type', 'col_medicine', 'col_change', 'col_after', 'col_user', 'reason'].map((k) => t(k)), rows.map((r) => [
-        dayTime(r.created_at), el('span.pill.' + color[r.type], {}, t('log_' + r.type)),
-        [r.medicine, r.batch_number && el('small', {}, el('bdi', {}, r.batch_number))],
-        signed(r.type === 'hold' || r.type === 'release' ? r.held_change : r.quantity_change),
-        r.quantity_after ?? '', r.user ?? t('system'), r.reason ?? '',
-    ])));
-}
+const LOG = { stock_in: 'available', dispense: 'violet', hold: 'limited', release: 'none', adjustment: 'limited', expired_disposal: 'bad' };
+
+const logs = async () => {
+    setTitle(t('page_logs'));
+    return tablePage({
+        choices: { label: t('col_type'), options: [{ value: '', label: t('all') }, ...Object.keys(LOG).map((k) => ({ value: k, label: t('log_' + k) }))] },
+        search: t('find_log'),
+        action: { label: t('refresh'), run: (reload) => reload() },
+        load: async (text, type) => {
+            const { logs: all } = await api(mine('logs'));
+            if (!all.length) return t('no_logs');
+            const rows = matching(all, text, 'medicine', 'batch_number', 'user', 'reason').filter((r) => !type || r.type === type);
+            const signed = (n) => el('bdi', { dir: 'ltr' }, n > 0 ? '+' + n : String(n));
+            return rows.length ? {
+                heads: ['col_medicine', 'col_time', 'col_change', 'col_after', 'col_user', 'reason', 'col_type'].map((k) => t(k)),
+                rows: rows.map((r) => [
+                    nameCell(r.medicine, r.batch_number && el('bdi', {}, r.batch_number)), dayTime(r.created_at),
+                    signed(r.type === 'hold' || r.type === 'release' ? r.held_change : r.quantity_change),
+                    r.quantity_after ?? '', r.user ?? t('system'), r.reason ?? '', el('span.pill.' + LOG[r.type], {}, t('log_' + r.type)),
+                ]),
+            } : t('no_match');
+        },
+    });
+};
 
 /* Messages from customers */
 
 async function messages() {
+    setTitle(t('page_messages'));
     const { interactions } = await api(mine('interactions'));
     return interactions.length ? interactions.map((m) => el('.item', {},
         el('.item-main', {},
@@ -300,6 +328,7 @@ function hoursForm(p) {
 }
 
 function pharmacyPage() {
+    setTitle(t('page_pharmacy'));
     return [
         pharmacyForm(current, {
             submit: t('save'),
@@ -311,7 +340,8 @@ function pharmacyPage() {
 
 function newPharmacy() {
     $('#banner').replaceChildren();
-    panel.replaceChildren(el('.bar', {}, el('h2', {}, t('new_pharmacy')), pharmacies.length > 0 && el('button', { type: 'button', onclick: () => refresh(current.id) }, t('back'))), pharmacyForm(null, {
+    setTitle(t('new_pharmacy'));
+    panel.replaceChildren(pharmacies.length > 0 ? el('p', {}, el('button', { type: 'button', onclick: () => refresh(current.id) }, t('back'))) : '', pharmacyForm(null, {
         submit: t('send_review'),
         onsubmit: async (values) => { const { id } = await post('owner/pharmacies', values); toast(t('sent_review')); location.hash = 'pharmacy'; await refresh(id); },
     }));
@@ -319,7 +349,7 @@ function newPharmacy() {
 
 /* Start */
 
-const pages = { today, stock, logs, messages, pharmacy: async () => pharmacyPage() };
+const pages = { today, bookings, stock, logs, messages, pharmacy: async () => pharmacyPage() };
 const open = tabs((name) => load(panel, pages[name]));
 
 function choose(pharmacy) {
@@ -343,7 +373,7 @@ async function refresh(id = null) {
     $('#picker').replaceChildren(
         el('select', { 'aria-label': t('f_name'), onchange: (event) => choose(pharmacies.find((p) => p.id === Number(event.target.value))) },
             pharmacies.map((p) => el('option', { value: p.id, selected: p.id === chosen.id }, p.name_ar))),
-        el('button', { type: 'button', onclick: newPharmacy }, t('new_pharmacy')));
+        el('button.act.violet', { type: 'button', onclick: newPharmacy }, t('new_pharmacy')));
     choose(chosen);
 }
 

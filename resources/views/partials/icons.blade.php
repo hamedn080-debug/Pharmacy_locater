@@ -26,4 +26,12 @@
     <symbol id="i-injection" viewBox="0 0 24 24"><path d="m14 4 6 6M17 7l-3 3m-4-4 8 8-7 5-6-6ZM8 16l-4.500 4.500M10 10l2 2"/></symbol>
     <symbol id="i-inhaler" viewBox="0 0 24 24"><path d="M8 3h6v6H8zM7 9h8v7h5v5H9a2 2 0 0 1-2-2Z"/></symbol>
     <symbol id="i-tube" viewBox="0 0 24 24"><path d="M7 3h10l-1.500 14h-7ZM9.500 17h5v4h-5zM8 8h8"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6.500h16M4 12h16M4 17.500h16"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="m9.500 5.500 6.500 6.500-6.500 6.500"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-bag" viewBox="0 0 24 24"><path d="M6 8h12v11a1.500 1.500 0 0 1-1.500 1.500h-9A1.500 1.500 0 0 1 6 19ZM9 10.500V7a3 3 0 0 1 6 0v3.500"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9m4 0h3M4 12h3m4 0h9M4 17h11m4 0h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></symbol>
+    <symbol id="i-locate" viewBox="0 0 24 24"><path d="m12 3 9 9-9 9-9-9Z"/><path d="M9.500 13.500V11h4.500m-1.800-2L14 11l-1.800 2"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.500 19 6v6c0 4.500-3 7.500-7 8.500-4-1-7-4-7-8.500V6Z"/><path d="m9 12 2.200 2.200L15.200 10"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 34 44"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M17 1A16 16 0 0 0 1 17c0 10.500 16 26 16 26s16-15.500 16-26A16 16 0 0 0 17 1Zm0 9.500a6.500 6.500 0 1 1 0 13 6.500 6.500 0 0 1 0-13Z"/><circle fill="#3a0a48" stroke="none" cx="17" cy="17" r="6.500"/></symbol>
 </svg>

@@ -48,11 +48,6 @@ function icon(name) {
     return svg;
 }
 
-const ART = { capsule: 'capsule', suppository: 'capsule', syrup: 'bottle', suspension: 'bottle', drops: 'bottle', powder: 'bottle', injection: 'injection', inhaler: 'inhaler', cream: 'tube' };
-
-/** A drawn tile for the dosage form, not a photo: a photo of another pack could mislead. */
-const medicineArt = (form) => el('span.art', {}, icon(ART[form] ?? 'tablet'));
-
 /** heads: ['...'], rows: [[cell, ...]]. On a phone every row becomes a card that repeats the heads. */
 function table(heads, rows) {
     return el('.scroll', {}, el('table', {},
@@ -60,8 +55,60 @@ function table(heads, rows) {
         el('tbody', {}, rows.map((cells) => el('tr', {}, cells.map((c, i) => el('td', { 'data-head': heads[i] }, el('', {}, c ?? ''))))))));
 }
 
-/** A coloured tile with one number. */
-const stat = (color, name, label, value) => el('.stat.' + color, {}, icon(name), el('strong', {}, value), el('span', {}, label));
+/** First cell of a table row: a ring, a bold line and a small line under it. */
+const nameCell = (title, sub, ...more) => el('.name', {}, el('span.ring', { 'aria-hidden': 'true' }), el('', {}, el('b', {}, title), sub && el('small', {}, sub), ...more));
+
+/**
+ * A page that is one table: fields above it on the right, an action on the left, page numbers below.
+ * choices: {label, options: [{value, label}]}; load(text, choice) returns {heads, rows} or an empty message.
+ */
+function tablePage({ choices = null, search: searchLabel, action = null, load: fetchRows, pageSize = 8 }) {
+    const box = el('.table-box');
+    let page = 0;
+    let timer;
+    const input = el('input', { type: 'search', placeholder: t('type_here'), oninput: () => { clearTimeout(timer); timer = setTimeout(show, 300); } });
+    const select = choices && el('select', { onchange: () => show() }, choices.options.map((o) => el('option', { value: o.value }, o.label)));
+    const show = (keepPage = false) => {
+        if (keepPage !== true) page = 0;
+        return load(box, async () => {
+            const data = await fetchRows(input.value.trim(), select?.value);
+            if (typeof data === 'string') return el('p.empty', {}, data);
+            const pages = Math.ceil(data.rows.length / pageSize);
+            const view = el('');
+            const draw = () => {
+                page = Math.min(page, pages - 1);
+                view.replaceChildren(table(data.heads, data.rows.slice(page * pageSize, (page + 1) * pageSize)), pager());
+            };
+            const go = (to) => () => { page = to; draw(); };
+            const pager = () => (pages < 2 ? '' : el('nav.pager', { 'aria-label': t('pages') },
+                el('button', { type: 'button', 'aria-label': t('previous'), disabled: page === 0, onclick: go(page - 1) }, '›'),
+                Array.from({ length: pages }, (_, i) => i).filter((i) => i === 0 || i === pages - 1 || Math.abs(i - page) < 2)
+                    .map((i) => el('button', { type: 'button', 'aria-current': i === page ? 'page' : null, onclick: go(i) }, i + 1)),
+                el('button', { type: 'button', 'aria-label': t('next'), disabled: page === pages - 1, onclick: go(page + 1) }, '‹')));
+            draw();
+            return view;
+        });
+    };
+    show();
+    return Object.assign(el('section.card.table-page', {},
+        el('.table-tools', {},
+            select && el('label', {}, choices.label, select),
+            el('label.with-icon', {}, searchLabel, input, icon('search')),
+            action && el('button.primary', { type: 'button', onclick: () => action.run(() => show(true)) }, action.label)),
+        box), { reload: () => show(true) });
+}
+
+/** Keeps the rows that contain the typed text. For lists that are already in the browser. */
+const matching = (rows, text, ...keys) => rows.filter((r) => !text || keys.some((k) => String(r[k] ?? '').toLowerCase().includes(text.toLowerCase())));
+
+/** "Latest ..." card: an icon, two lines, and a word on the other side. */
+const feed = (title, side, rows, nothing) => el('section.card.feed', {}, el('header', {}, el('h2', {}, title), el('span', {}, side)),
+    rows.length ? rows.map((r) => el('.feed-row', {}, el('span.feed-icon.' + r.color, {}, icon(r.icon)), el('', {}, el('b', {}, r.title), el('small', {}, r.sub)), el('span', {}, r.side))) : el('p.empty', {}, nothing));
+
+const setTitle = (text) => { $('#heading').textContent = text; };
+
+/** A coloured tile: an icon, and the label with its number in one line. */
+const stat = (color, name, label, value) => el('.stat.' + color, {}, icon(name), el('p', {}, label, ' ', el('strong', {}, value)));
 
 class ApiError extends Error {
     constructor(status, message, errors = {}) {
@@ -219,6 +266,7 @@ function tabs(show) {
         const chosen = buttons.find((b) => b.dataset.tab === name) ?? buttons[0];
         buttons.forEach((b) => b.setAttribute('aria-pressed', b === chosen));
         history.replaceState(null, '', '#' + chosen.dataset.tab);
+        $('#side')?.classList.remove('open');
         show(chosen.dataset.tab);
     };
     buttons.forEach((b) => b.addEventListener('click', () => open(b.dataset.tab)));
@@ -238,3 +286,17 @@ function markDock() {
 }
 addEventListener('hashchange', markDock);
 markDock();
+
+/** A screen inside a page has a centred title and a back arrow. null brings the normal header back. */
+const headerNodes = [...($('.top')?.childNodes ?? [])];
+function showHeading(text, back) {
+    if (text === null) $('.top').replaceChildren(...headerNodes);
+    else $('.top').replaceChildren(el('button.round.back', { type: 'button', 'aria-label': t('back'), onclick: back }, icon('back')), el('h1', {}, text), el('span.round'));
+}
+
+$('#open-menu')?.addEventListener('click', () => $('#menu').showModal());
+$('#menu')?.addEventListener('click', (event) => event.target.id === 'menu' && event.target.close());
+
+/* On a phone the menu of the panel slides in and out. */
+$('#open-side')?.addEventListener('click', (event) => { event.stopPropagation(); $('#side').classList.toggle('open'); });
+$('.stage')?.addEventListener('click', () => $('#side').classList.remove('open'));

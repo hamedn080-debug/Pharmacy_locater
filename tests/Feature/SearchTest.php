@@ -73,6 +73,17 @@ class SearchTest extends TestCase
         $this->assertArrayNotHasKey('user_id', $row);
     }
 
+    public function test_the_first_screen_shows_one_ordinary_medicine_per_open_pharmacy(): void
+    {
+        $data = $this->getJson('/api/v1/nearby')->assertOk()->json();
+        $shops = array_column($data['offers'], 'pharmacy_id');
+
+        $this->assertNotEmpty($shops);
+        $this->assertSame(count($shops), count(array_unique($shops)));
+        $this->assertSame([], array_values(array_intersect($shops, [7, 8, 9])));
+        $this->assertSame(['otc'], array_values(array_unique(array_column($data['medicines'], 'dispensing'))));
+    }
+
     public function test_nearest_first(): void
     {
         $data = $this->search('Panadol', '&lat=15.4887&lng=32.5689');

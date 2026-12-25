@@ -73,6 +73,31 @@ class PharmacyFinder
     }
 
     /**
+     * What the first screen shows before anybody searched: one ordinary medicine from
+     * each of the nearest pharmacies. Never a prescription or a controlled medicine.
+     *
+     * @param  array<int, array<string, mixed>>  $pharmacies
+     * @return array<int, object> rows of Availability, one per pharmacy, nearest first
+     */
+    public function showcase(array $pharmacies, int $limit = 10): array
+    {
+        uasort($pharmacies, static fn ($a, $b) => [! $a['is_open'], $a['distance_km'] ?? INF, $a['id']] <=> [! $b['is_open'], $b['distance_km'] ?? INF, $b['id']]);
+        $ids = array_slice(array_keys($pharmacies), 0, $limit);
+        if ($ids === []) {
+            return [];
+        }
+        $marks = implode(',', array_fill(0, count($ids), '?'));
+        $best = [];
+        foreach ($this->availability->where("pm.pharmacy_id IN ($marks) AND m.dispensing_type = 'otc' AND ".Availability::VISIBLE, $ids) as $row) {
+            if ($row->available > ($best[$row->pharmacy_id]->available ?? 0)) {
+                $best[$row->pharmacy_id] = $row;
+            }
+        }
+
+        return array_values(array_filter(array_map(static fn ($id) => $best[$id] ?? null, $ids)));
+    }
+
+    /**
      * @param  array<int, int>  $medicineIds
      * @param  array<int, array<string, mixed>>  $pharmacies  result of pharmacies()
      * @param  'distance'|'price'|'availability'  $sort

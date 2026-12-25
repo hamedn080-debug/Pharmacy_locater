@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\AdminController;
 use App\Http\Controllers\Api\CustomerController;
+use App\Http\Controllers\Api\NearbyController;
 use App\Http\Controllers\Api\PharmacyController;
 use App\Http\Controllers\Api\ReservationController;
 use App\Http\Controllers\Api\SearchController;
@@ -13,6 +14,7 @@ use Illuminate\Support\Facades\Route;
 
 // Everybody, without an account.
 Route::get('search', SearchController::class)->middleware('throttle:60,1,search');
+Route::get('nearby', NearbyController::class);
 Route::get('pharmacies', [PharmacyController::class, 'index']);
 Route::get('pharmacies/{pharmacy}', [PharmacyController::class, 'show']);
 
