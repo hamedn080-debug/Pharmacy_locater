@@ -255,6 +255,8 @@ class DemoDataSeeder extends Seeder
         ];
 
         $owners = DB::table('pharmacies')->pluck('owner_id', 'id');
+        $updated = DB::table('pharmacies')->pluck('stock_updated_at', 'id');
+        $n = 0;
 
         foreach ($rows as [$pharmacy, $medicine, $price, $batches]) {
             $pharmacyId = $this->pharmacies[$pharmacy];
@@ -264,14 +266,22 @@ class DemoDataSeeder extends Seeder
             ]);
 
             foreach ($batches as [$number, $days, $quantity]) {
-                // Received 5 more than remain, then dispensed 5: every batch has a real history.
+                // Received 5 more than remain, then dispensed 5 in small sales: every batch has a real history.
                 $batchId = DB::table('stock_batches')->insertGetId([
                     'pharmacy_medicine_id' => $itemId, 'batch_number' => $number,
                     'expiry_date' => now()->addDays($days)->toDateString(), 'quantity' => $quantity,
                     'created_at' => now()->subDays(40), 'updated_at' => now(),
                 ]);
                 $this->movement($itemId, $batchId, $owners[$pharmacyId], 'stock_in', 0, $quantity + 5, 40);
-                $this->movement($itemId, $batchId, $owners[$pharmacyId], 'dispense', $quantity + 5, $quantity, 20);
+
+                // The last sale is never newer than the last update of the pharmacy, and expired boxes were not sold.
+                $last = $days < 0 ? 20 : (int) ceil((now()->getTimestamp() - strtotime((string) $updated[$pharmacyId])) / 86400) + $n % 3;
+                $left = $quantity + 5;
+                foreach ([[1, $last + 5 + $n % 6], [2, $last + 2 + $n % 2], [2, $last]] as [$units, $daysAgo]) {
+                    $this->movement($itemId, $batchId, $owners[$pharmacyId], 'dispense', $left, $left - $units, $daysAgo);
+                    $left -= $units;
+                }
+                $n++;
             }
         }
     }
@@ -346,6 +356,19 @@ class DemoDataSeeder extends Seeder
             'subject' => 'السعر في التطبيق يختلف عن الصيدلية', 'status' => 'open',
             'follow_up_at' => now()->addDay(), 'created_at' => now(), 'updated_at' => now(),
         ]);
+
+        // Two weeks of ordinary searches, so the chart of the administration has something to show.
+        foreach ([5, 7, 6, 9, 8, 4, 6, 10, 9, 12, 11, 8, 13, 12] as $i => $times) {
+            for ($k = 0; $k < $times; $k++) {
+                $found = $k % 4 !== 3;
+                $term = $found ? ['بنادول', 'أموكسيل', 'كوارتم', 'بروفين'][($i + $k) % 4] : ['انسولين', 'سيفترياكسون'][$i % 2];
+                DB::table('search_logs')->insert([
+                    'term' => $term, 'normalized_term' => ArabicNormalizer::normalize($term), 'medicine_id' => null,
+                    'city_id' => $city, 'results_count' => $found ? 2 : 0,
+                    'created_at' => now()->subDays(13 - $i)->subMinutes($k * 7),
+                ]);
+            }
+        }
 
         // Searches with no result are what the demand report is built from.
         foreach (['انسولين' => 6, 'بنادول' => 9, 'كوارتيم' => 4] as $term => $times) {

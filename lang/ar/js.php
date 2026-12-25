@@ -4,7 +4,7 @@
 // Four forms with | are the Arabic plural of :n: one | two | 3 to 10 | the rest.
 return [
     // General
-    'save' => 'حفظ', 'close' => 'إغلاق', 'saved' => 'تم الحفظ', 'loading' => 'جارٍ التحميل…', 'back' => 'رجوع',
+    'as_table' => 'الأرقام في جدول', 'day' => 'اليوم', 'save' => 'حفظ', 'close' => 'إغلاق', 'saved' => 'تم الحفظ', 'loading' => 'جارٍ التحميل…', 'back' => 'رجوع',
     'error_network' => 'لا يوجد اتصال بالخادم. تأكد من الإنترنت ثم أعد المحاولة.',
     'error_server' => 'حدث خطأ في الخادم. أعد المحاولة بعد قليل.',
     'error_forbidden' => 'ليست عندك صلاحية لهذا الإجراء.',
@@ -15,7 +15,8 @@ return [
     'just_now' => 'الآن', 'minutes_ago' => 'قبل دقيقة|قبل دقيقتين|قبل :n دقائق|قبل :n دقيقة', 'hours_ago' => 'قبل ساعة|قبل ساعتين|قبل :n ساعات|قبل :n ساعة', 'days_ago' => 'قبل يوم|قبل يومين|قبل :n أيام|قبل :n يوماً', 'never' => 'لم يُحدّث بعد',
 
     // Search and map
-    'start' => 'اكتب اسم الدواء لتعرف أين يوجد. النقاط على الخريطة هي الصيدليات المسجّلة.',
+    'start' => 'اكتب اسم الدواء لتعرف أيها عندها',
+    'pharmacies' => 'الصيدليات', 'nearest' => 'الصيدليات الأقرب إليك',
     'found' => 'نتيجة واحدة|نتيجتان|:n نتائج|:n نتيجة', 'same_medicine' => 'الدواء الذي طلبته', 'alternatives' => 'بدائل بنفس المادة الفعالة والتركيز',
     'ask_pharmacist' => 'استشر الصيدلي أو الطبيب قبل استخدام البديل.',
     'nothing_known' => 'لم نجد دواء باسم «:q». جرّب كتابته بالإنجليزية كما هو على العلبة، أو اكتب المادة الفعالة.',
@@ -27,7 +28,7 @@ return [
     'level_available' => 'متوفر', 'level_limited' => 'باقي :n فقط', 'level_none' => 'غير متوفر', 'level_ask' => 'اسأل بالهاتف',
     'prescription' => 'بوصفة طبية', 'controlled' => 'خاضع للرقابة', 'otc' => 'بدون وصفة',
     'trust_fresh' => 'محدّث :ago', 'trust_aging' => 'آخر تحديث :ago', 'trust_stale' => 'بيانات قديمة (:ago). اتصل للتأكد',
-    'reserve' => 'احجز', 'call' => 'اتصل', 'directions' => 'الاتجاهات', 'share' => 'مشاركة', 'whatsapp' => 'واتساب', 'message' => 'أرسل رسالة',
+    'reserve' => 'احجز', 'call' => 'اتصل', 'directions' => 'الاتجاهات', 'share' => 'مشاركة', 'whatsapp' => 'واتساب', 'message_short' => 'رسالة',
     'share_text' => ':medicine في :pharmacy، :address. السعر :price. هاتف :phone',
     'copied' => 'نُسخ النص. الصقه في أي محادثة.',
     'location_denied' => 'لم نتمكن من معرفة موقعك. اختر المدينة بدلاً من ذلك.',
@@ -44,6 +45,7 @@ return [
 
     // Account
     'no_reservations' => 'لا توجد حجوزات. ابحث عن دواء ثم اضغط «احجز».', 'no_requests' => 'لا توجد تنبيهات. عندما لا تجد دواء، اضغط «نبّهني عندما يتوفر».', 'no_notifications' => 'لا توجد إشعارات.',
+    'time_left' => 'الوقت المتبقي', 'valid_until' => 'صالح حتى', 'unit_price' => 'سعر العلبة', 'step_reserved' => 'تم الحجز', 'step_kept' => 'محفوظ لك', 'step_collect' => 'الاستلام',
     'cancel_reservation' => 'ألغِ الحجز', 'cancelled_ok' => 'أُلغي الحجز', 'cancel_sure' => 'ألغِ الحجز؟ ستعود العلب للبيع فوراً.',
     'status_active' => 'ساري', 'status_picked_up' => 'تم الاستلام', 'status_cancelled' => 'ملغى', 'status_expired' => 'انتهى وقته',
     'request_open' => 'في الانتظار', 'request_notified' => 'تم التنبيه', 'remove' => 'إزالة', 'mark_read' => 'اعتبرها مقروءة',
@@ -52,6 +54,8 @@ return [
     'new_pharmacy' => 'صيدلية جديدة', 'no_pharmacy' => 'أضف صيدليتك الأولى. تراجعها الإدارة ثم تظهر للناس.',
     'review_pending' => 'قيد المراجعة. لا تظهر للناس بعد، لكن يمكنك إدخال المخزون من الآن.', 'review_rejected' => 'لم تُعتمد. راجع الإشعارات لمعرفة السبب.', 'review_suspended' => 'موقوفة من الإدارة ولا تظهر للناس.',
     'closed_banner' => 'الصيدلية مغلقة مؤقتاً، فلا تظهر في البحث.',
+    'expiring_short' => 'منتهية أو قريبة الانتهاء', 'open_messages' => 'رسائل مفتوحة', 'chart_units' => 'العلب المصروفة في آخر 14 يوماً', 'units_word' => 'علبة', 'col_customer' => 'العميل', 'col_state' => 'الحالة',
+    'short_expired' => 'منتهي', 'short_out_of_stock' => 'نفد', 'short_medicine_inactive' => 'موقوف', 'short_pharmacy_not_approved' => 'غير معتمدة', 'short_pharmacy_closed' => 'مغلقة',
     'pickups' => 'حجوزات تنتظر الاستلام', 'no_pickups' => 'لا توجد حجوزات سارية الآن.', 'hand_over' => 'سلّم الدواء', 'code' => 'كود الحجز', 'code_help' => '8 أحرف وأرقام يعرضها العميل', 'handed_over' => 'تم التسليم وخُصمت الكمية', 'refuse' => 'ألغِ', 'refuse_title' => 'إلغاء الحجز', 'reason_customer' => 'السبب (يراه العميل)',
     'low_stock' => 'تحت حد الطلب', 'no_low' => 'كل الأصناف فوق حد الطلب.', 'low_line' => 'المتاح :n، حد الطلب :level',
     'expiring' => 'الصلاحية', 'no_expiring' => 'لا توجد تشغيلات قريبة الانتهاء.', 'expired_since' => 'انتهت أمس|انتهت قبل يومين|انتهت قبل :n أيام|انتهت قبل :n يوماً', 'expires_in' => 'باقي يوم واحد|باقي يومان|باقي :n أيام|باقي :n يوماً', 'expires_today' => 'آخر يوم صلاحية', 'dispose' => 'إتلاف', 'dispose_sure' => 'تأكيد إتلاف التشغيلة :batch (الكمية :n)؟ تُسجَّل العملية ولا يمكن التراجع عنها.', 'disposed' => 'سُجّل الإتلاف',
@@ -72,6 +76,7 @@ return [
     'days' => ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'],
 
     // Admin
+    'active' => 'فعّال', 'review' => 'راجع', 'barcode' => 'الباركود', 'col_user_name' => 'الاسم', 'col_role' => 'الدور', 'col_email' => 'البريد', 'chart_searches' => 'البحث في آخر 14 يوماً', 'all_searches' => 'كل عمليات البحث', 'not_found' => 'لم يجدوا شيئاً',
     'pending' => 'تنتظر المراجعة', 'approved' => 'معتمدة', 'rejected' => 'مرفوضة', 'suspended' => 'موقوفة',
     'none_here' => 'لا توجد صيدليات في هذه القائمة.', 'decide_approved' => 'اعتماد', 'decide_rejected' => 'رفض', 'decide_suspended' => 'إيقاف', 'decision_reason' => 'السبب (يراه صاحب الصيدلية)', 'decided' => 'سُجّل القرار', 'license' => 'الترخيص', 'owner' => 'المالك', 'see_on_map' => 'الموقع على الخريطة', 'approve_sure' => 'اعتماد :name؟ ستظهر للناس فوراً.',
     'find_medicine' => 'ابحث في الدليل', 'new_medicine' => 'دواء جديد', 'activate' => 'تفعيل', 'deactivate' => 'إيقاف', 'inactive' => 'موقوف', 'deactivate_title' => 'إيقاف :name', 'deactivate_note' => 'يختفي من البحث في كل الصيدليات فوراً.', 'no_medicines' => 'لا توجد أدوية بهذا الاسم.',

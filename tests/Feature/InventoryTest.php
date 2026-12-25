@@ -16,7 +16,10 @@ class InventoryTest extends TestCase
     public function test_a_sale_takes_the_batch_that_expires_first(): void
     {
         $offer = $this->offer('Panadol 500', 1);          // 12 expire next month, 30 later, 8 already expired
+        $today = fn () => $this->getJson('/api/v1/owner/pharmacies/1/dashboard')->assertOk()->json('daily')[13]['units'];
+        $before = $today();
         $this->postJson("/api/v1/owner/inventory/{$offer}/dispense", ['quantity' => 15])->assertOk();
+        $this->assertSame($before + 15, $today());                // the chart reads the same log
 
         $left = fn (string $batch) => (int) StockBatch::where('batch_number', $batch)->value('quantity');
         $this->assertSame([0, 27, 8], [$left('PN-101'), $left('PN-102'), $left('PN-090')]);

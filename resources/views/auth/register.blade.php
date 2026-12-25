@@ -1,9 +1,13 @@
-@extends('layouts.app')
-@section('title', __('ui.register'))
+@extends('layouts.app', ['title' => __('ui.register'), 'page' => 'page-auth'])
 @section('content')
     <form method="post" action="/register" class="card narrow">
         @csrf
-        <h1>{{ __('ui.register') }}</h1>
+        <img class="logo" src="/img/logo.svg" alt="" width="84" height="84">
+        <h1>{{ __('ui.app') }}</h1>
+        <div class="two">
+            <a href="/login">{{ __('ui.login') }}</a>
+            <a href="/register" aria-current="page">{{ __('ui.register') }}</a>
+        </div>
         @if ($errors->any())
             <ul class="form-error" role="alert">
                 @foreach ($errors->all() as $error)
@@ -30,6 +34,5 @@
         <label>{{ __('ui.password') }}<input type="password" name="password" required minlength="8" autocomplete="new-password" dir="ltr"><small>{{ __('ui.password_hint') }}</small></label>
         <label>{{ __('ui.password_again') }}<input type="password" name="password_confirmation" required minlength="8" autocomplete="new-password" dir="ltr"></label>
         <button class="primary wide">{{ __('ui.register') }}</button>
-        <p>{{ __('ui.have_account') }} <a href="/login">{{ __('ui.login') }}</a></p>
     </form>
 @endsection

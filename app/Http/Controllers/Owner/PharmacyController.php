@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Medicine;
 use App\Models\Pharmacy;
 use App\Services\AlertService;
+use App\Support\DailySeries;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -70,6 +71,12 @@ class PharmacyController extends Controller
             'active_reservations' => DB::table('reservations AS r')->join('pharmacy_medicine AS pm', 'pm.id', '=', 'r.pharmacy_medicine_id')
                 ->where('pm.pharmacy_id', $pharmacy->id)->where('r.status', 'active')->where('r.expires_at', '>', now())->count(),
             'open_messages' => DB::table('customer_interactions')->where('pharmacy_id', $pharmacy->id)->where('status', 'open')->count(),
+            'daily' => DailySeries::fill(DB::select(
+                "SELECT DATE(l.created_at) AS day, -SUM(l.quantity_change) AS units
+                   FROM inventory_logs l JOIN pharmacy_medicine pm ON pm.id = l.pharmacy_medicine_id
+                  WHERE pm.pharmacy_id = ? AND l.type = 'dispense' AND l.created_at >= ? GROUP BY DATE(l.created_at)",
+                [$pharmacy->id, now()->subDays(DailySeries::DAYS - 1)->toDateString()]
+            ), ['units'], now()),
             // What people in this city asked to be told about: a hint for the next order.
             'waiting' => DB::table('availability_requests AS a')->join('medicines AS m', 'm.id', '=', 'a.medicine_id')
                 ->where('a.city_id', $pharmacy->city_id)->where('a.status', 'open')

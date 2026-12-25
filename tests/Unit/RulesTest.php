@@ -4,6 +4,7 @@ namespace Tests\Unit;
 
 use App\Support\ArabicNormalizer;
 use App\Support\CompositionKey;
+use App\Support\DailySeries;
 use App\Support\DataTrust;
 use App\Support\Geo;
 use App\Support\OpeningHours;
@@ -38,6 +39,15 @@ class RulesTest extends TestCase
         $this->assertTrue($open('2026-12-28 01:30'));       // Monday, still Sunday's shift
         $this->assertFalse($open('2026-12-28 02:00'));
         $this->assertFalse($open('2026-12-27 01:30'));      // Sunday morning belongs to Saturday
+    }
+
+    public function test_a_chart_has_a_point_for_the_empty_days_too(): void
+    {
+        $series = DailySeries::fill([(object) ['day' => '2026-12-24', 'units' => '7']], ['units'], new DateTimeImmutable('2026-12-25'));
+
+        $this->assertSame(DailySeries::DAYS, count($series));
+        $this->assertSame(['day' => '2026-12-24', 'units' => 7], $series[12]);
+        $this->assertSame(['day' => '2026-12-25', 'units' => 0], $series[13]);
     }
 
     public function test_trust_and_distance(): void

@@ -12,24 +12,33 @@ const mine = (path) => `owner/pharmacies/${current.id}/${path}`;
 async function today() {
     const [board, { reservations }] = await Promise.all([api(mine('dashboard')), api(mine('reservations'))]);
     return [
-        el('section', {}, el('h2', {}, t('pickups')), reservations.length ? reservations.map(pickup) : el('p.empty', {}, t('no_pickups'))),
+        el('.stats', {},
+            stat('coral', 'ticket', t('pickups'), board.active_reservations),
+            stat('violet', 'box', t('low_stock'), board.low_stock.length),
+            stat('amber', 'calendar', t('expiring_short'), board.expiring.length),
+            stat('purple', 'chat', t('open_messages'), board.open_messages)),
+        el('section.card', {}, el('h2', {}, t('pickups')), reservations.length
+            ? table([t('col_medicine'), t('quantity'), t('col_customer'), t('total'), t('valid_until'), ''], reservations.map(pickup))
+            : el('p.empty', {}, t('no_pickups'))),
         el('.columns', {},
-            el('section', {}, el('h2', {}, t('low_stock')), board.low_stock.length ? board.low_stock.map((i) => el('.item', {},
+            lineChart({ title: t('chart_units'), width: innerWidth < 900 ? 420 : 560, rows: board.daily, series: [{ key: 'units', label: t('units_word'), color: '#8f44f6' }] }),
+            el('section.card', {}, el('h2', {}, t('expiring')), board.expiring.length ? board.expiring.map(expiring) : el('p.empty', {}, t('no_expiring')))),
+        el('.columns', {},
+            el('section.card', {}, el('h2', {}, t('low_stock')), board.low_stock.length ? board.low_stock.map((i) => el('.item', {},
                 el('.item-main', {}, el('h3', {}, i.label), el('p.muted', {}, t('low_line', { n: i.available, level: i.reorder_level }))),
                 el('button', { type: 'button', onclick: () => addBatch(i) }, t('add_batch')))) : el('p.empty', {}, t('no_low'))),
-            el('section', {}, el('h2', {}, t('expiring')), board.expiring.length ? board.expiring.map(expiring) : el('p.empty', {}, t('no_expiring'))),
-            el('section', {}, el('h2', {}, t('waiting')), board.waiting.length ? board.waiting.map((w) => el('.item', {},
-                el('.item-main', {}, el('h3', {}, w.medicine)), el('span.tag', {}, t('people', { n: w.people })))) : el('p.empty', {}, t('no_waiting')))),
+            el('section.card', {}, el('h2', {}, t('waiting')), board.waiting.length ? board.waiting.map((w) => el('.item', {},
+                el('.item-main', {}, el('h3', {}, w.medicine)), el('span.pill', {}, t('people', { n: w.people })))) : el('p.empty', {}, t('no_waiting')))),
     ];
 }
 
 function pickup(r) {
-    return el('.item', {},
-        el('.item-main', {},
-            el('h3', {}, r.medicine, ' ', el('span.tag', {}, t('units', { n: r.quantity }))),
-            el('p.muted', {}, r.customer, '، ', el('a', { href: 'tel:' + r.phone, dir: 'ltr' }, r.phone ?? '')),
-            el('p', {}, money(r.quantity * r.unit_price), '، ', t('until', { time: clock(r.expires_at) })),
-            r.dispensing_type === 'prescription' && el('span.tag.warn', {}, t('prescription'))),
+    return [
+        [el('b', {}, r.medicine), r.dispensing_type === 'prescription' && el('span.pill.limited', {}, t('prescription'))],
+        r.quantity,
+        [r.customer, ' ', el('a', { href: 'tel:' + r.phone, dir: 'ltr' }, r.phone ?? '')],
+        money(r.quantity * r.unit_price),
+        el('span.pill.available', {}, clock(r.expires_at)),
         el('.actions', {},
             el('button.primary', {
                 type: 'button',
@@ -46,14 +55,15 @@ function pickup(r) {
                     fields: [{ name: 'reason', label: t('reason_customer'), minlength: 3, maxlength: 255 }],
                     onsubmit: async (values) => { await post(`owner/reservations/${r.id}/cancel`, values); toast(t('cancelled_ok')); open(); },
                 }),
-            }, t('refuse'))));
+            }, t('refuse'))),
+    ];
 }
 
 function expiring(b) {
     const text = b.days_left < 0 ? t('expired_since', { n: -b.days_left }) : b.days_left === 0 ? t('expires_today') : t('expires_in', { n: b.days_left });
     return el('.item', {},
         el('.item-main', {}, el('h3', {}, b.label), el('p.muted', {}, el('bdi', {}, b.batch_number), '، ', t('units', { n: b.quantity })),
-            el('span.tag.' + (b.stage === 'expired' ? 'bad' : 'warn'), {}, text)),
+            el('span.pill.' + (b.stage === 'expired' ? 'bad' : 'limited'), {}, text)),
         b.stage === 'expired' && el('button', {
             type: 'button',
             onclick: () => confirmDialog(t('dispose'), t('dispose_sure', { n: b.quantity, batch: b.batch_number }), t('dispose'), async () => {
@@ -68,33 +78,32 @@ function expiring(b) {
 
 async function stock() {
     const { items } = await api(mine('inventory'));
-    const list = el('.list', {}, items.map(stockItem));
+    const list = table([t('col_medicine'), t('available_n'), t('held_n'), t('shelf_n'), t('price'), t('col_state'), ''], items.map(stockItem));
     const filter = el('input', {
         type: 'search', placeholder: t('filter_stock'), 'aria-label': t('filter_stock'),
-        oninput: () => [...list.children].forEach((row, i) => {
+        oninput: () => list.querySelectorAll('tbody tr').forEach((row, i) => {
             row.hidden = !(items[i].name_ar + ' ' + items[i].name_en).toLowerCase().includes(filter.value.trim().toLowerCase());
         }),
     });
-    return [
+    return el('section.card', {},
         el('.bar', {}, filter, el('button.primary', { type: 'button', onclick: addMedicine }, t('add_medicine'))),
-        items.length ? list : el('p.empty', {}, t('empty_stock')),
-    ];
+        items.length ? list : el('p.empty', {}, t('empty_stock')));
 }
 
 function stockItem(i) {
-    const number = (label, n) => el('span', {}, label, ' ', el('b', {}, n));
-    return el('.item.stock', {},
-        el('.item-main', {},
-            el('h3', {}, i.name_ar, ' ', el('small.muted', {}, el('bdi', {}, i.name_en))),
-            i.hidden_because && el('p.tag.warn', {}, t('hidden_' + i.hidden_because)),
-            el('p.facts', {}, number(t('available_n'), i.available), number(t('held_n'), i.held), number(t('shelf_n'), i.shelf), el('span', {}, money(i.price))),
+    return [
+        [el('.name', {}, medicineArt(i.dosage_form), el('', {}, el('b', {}, i.name_ar), el('small', {}, el('bdi', {}, i.name_en)))),
             i.batches.length > 0 && el('details', {}, el('summary', {}, t('batches', { n: i.batches.length })), i.batches.map((b) => el('p.batch', {},
                 el('bdi', {}, b.batch_number), el('span', {}, b.expiry_date.slice(0, 10)), el('span', {}, t('units', { n: b.quantity })),
-                el('button', { type: 'button', onclick: () => countBatch(b) }, t('count')))))),
+                el('button', { type: 'button', onclick: () => countBatch(b) }, t('count')))))],
+        el('b', {}, i.available), i.held, i.shelf, Number(i.price).toLocaleString('en'),
+        i.hidden_because ? el('span.pill.none', { title: t('hidden_' + i.hidden_because) }, t('short_' + i.hidden_because))
+            : i.available < i.reorder_level ? el('span.pill.limited', {}, t('low_stock')) : el('span.pill.available', {}, t('level_available')),
         el('.actions', {},
             el('button.primary', { type: 'button', onclick: () => sell(i) }, t('sell')),
             el('button', { type: 'button', onclick: () => addBatch(i) }, t('add_batch')),
-            el('button', { type: 'button', onclick: () => editItem(i) }, t('edit_price'))));
+            el('button', { type: 'button', onclick: () => editItem(i) }, t('edit_price'))),
+    ];
 }
 
 const priceFields = (item = {}) => [
@@ -179,12 +188,13 @@ async function logs() {
     const { logs: rows } = await api(mine('logs'));
     if (!rows.length) return el('p.empty', {}, t('no_logs'));
     const signed = (n) => el('bdi', { dir: 'ltr' }, n > 0 ? '+' + n : String(n));
-    return el('.scroll', {}, el('table', {},
-        el('thead', {}, el('tr', {}, ['col_time', 'col_type', 'col_medicine', 'col_change', 'col_after', 'col_user', 'reason'].map((k) => el('th', {}, t(k))))),
-        el('tbody', {}, rows.map((r) => el('tr', {},
-            el('td', {}, dayTime(r.created_at)), el('td', {}, t('log_' + r.type)), el('td', {}, r.medicine, r.batch_number ? el('small.muted', {}, ' ', el('bdi', {}, r.batch_number)) : ''),
-            el('td', {}, signed(r.type === 'hold' || r.type === 'release' ? r.held_change : r.quantity_change)),
-            el('td', {}, r.quantity_after ?? ''), el('td', {}, r.user ?? t('system')), el('td', {}, r.reason ?? ''))))));
+    const color = { stock_in: 'available', dispense: 'violet', hold: 'limited', release: 'none', adjustment: 'violet', expired_disposal: 'bad' };
+    return el('section.card', {}, table(['col_time', 'col_type', 'col_medicine', 'col_change', 'col_after', 'col_user', 'reason'].map((k) => t(k)), rows.map((r) => [
+        dayTime(r.created_at), el('span.pill.' + color[r.type], {}, t('log_' + r.type)),
+        [r.medicine, r.batch_number && el('small', {}, el('bdi', {}, r.batch_number))],
+        signed(r.type === 'hold' || r.type === 'release' ? r.held_change : r.quantity_change),
+        r.quantity_after ?? '', r.user ?? t('system'), r.reason ?? '',
+    ])));
 }
 
 /* Messages from customers */
@@ -193,7 +203,7 @@ async function messages() {
     const { interactions } = await api(mine('interactions'));
     return interactions.length ? interactions.map((m) => el('.item', {},
         el('.item-main', {},
-            el('h3', {}, m.subject, ' ', el('span.tag' + (m.type === 'complaint' ? '.warn' : ''), {}, t('type_' + m.type)), ' ', el('span.tag', {}, t('status_' + m.status))),
+            el('h3', {}, m.subject, ' ', el('span.pill' + (m.type === 'complaint' ? '.limited' : ''), {}, t('type_' + m.type)), ' ', el('span.pill.' + (m.status === 'open' ? 'violet' : 'none'), {}, t('status_' + m.status))),
             m.notes && el('p', {}, m.notes),
             el('p.muted', {}, m.customer, '، ', el('a', { href: 'tel:' + (m.phone ?? ''), dir: 'ltr' }, m.phone ?? ''), '، ', dayTime(m.created_at))),
         el('button', {
@@ -264,10 +274,10 @@ function hoursForm(p) {
     const row = (day, from = '08:00', to = '22:00') => el('.period', { 'data-day': day },
         el('input', { type: 'time', 'aria-label': t('opens'), value: from, required: true }), el('span', {}, t('closes')),
         el('input', { type: 'time', 'aria-label': t('closes'), value: to, required: true }),
-        el('button.icon', { type: 'button', 'aria-label': t('remove'), onclick: (event) => event.currentTarget.parentNode.remove() }, '✕'));
+        el('button.round', { type: 'button', 'aria-label': t('remove'), onclick: (event) => event.currentTarget.parentNode.remove() }, icon('close')));
     PC.t.days.forEach((name, day) => {
         const list = el('.periods', {}, p.hours.filter((h) => h.day_of_week === day).map((h) => row(day, h.opens_at.slice(0, 5), h.closes_at.slice(0, 5))));
-        rows.append(el('.day', {}, el('b', {}, name), list, el('button', { type: 'button', onclick: () => list.append(row(day)) }, t('add_period'))));
+        rows.append(el('.opening-day', {}, el('b', {}, name), list, el('button', { type: 'button', onclick: () => list.append(row(day)) }, t('add_period'))));
     });
     const always = el('input', { type: 'checkbox', onchange: () => { rows.hidden = always.checked; } });
     always.checked = p.is_24h;
@@ -300,7 +310,6 @@ function pharmacyPage() {
 }
 
 function newPharmacy() {
-    $('#tabs').hidden = true;
     $('#banner').replaceChildren();
     panel.replaceChildren(el('.bar', {}, el('h2', {}, t('new_pharmacy')), pharmacies.length > 0 && el('button', { type: 'button', onclick: () => refresh(current.id) }, t('back'))), pharmacyForm(null, {
         submit: t('send_review'),
@@ -318,17 +327,18 @@ function choose(pharmacy) {
     const text = current.review_status !== 'approved' ? t('review_' + current.review_status)
         : current.operational_status !== 'operating' ? t('closed_banner') : null;
     $('#banner').replaceChildren(...(text ? [el('p.notice', {}, text)] : []));
-    $('#tabs').hidden = false;
     open();
 }
 
 async function refresh(id = null) {
     ({ pharmacies } = await api('owner/pharmacies'));
     if (!pharmacies.length) {
+        $('#tabs').inert = true;
         newPharmacy();
         panel.prepend(el('p.empty', {}, t('no_pharmacy')));
         return;
     }
+    $('#tabs').inert = false;
     const chosen = pharmacies.find((p) => p.id === id) ?? pharmacies[0];
     $('#picker').replaceChildren(
         el('select', { 'aria-label': t('f_name'), onchange: (event) => choose(pharmacies.find((p) => p.id === Number(event.target.value))) },

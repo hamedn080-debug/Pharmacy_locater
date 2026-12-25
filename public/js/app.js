@@ -36,6 +36,33 @@ function el(tag, props = {}, ...children) {
     return node;
 }
 
+/** An icon from the sprite in resources/views/partials/icons.blade.php */
+function icon(name) {
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    const use = document.createElementNS(NS, 'use');
+    use.setAttribute('href', '#i-' + name);
+    svg.setAttribute('class', 'i');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.append(use);
+    return svg;
+}
+
+const ART = { capsule: 'capsule', suppository: 'capsule', syrup: 'bottle', suspension: 'bottle', drops: 'bottle', powder: 'bottle', injection: 'injection', inhaler: 'inhaler', cream: 'tube' };
+
+/** A drawn tile for the dosage form, not a photo: a photo of another pack could mislead. */
+const medicineArt = (form) => el('span.art', {}, icon(ART[form] ?? 'tablet'));
+
+/** heads: ['...'], rows: [[cell, ...]]. On a phone every row becomes a card that repeats the heads. */
+function table(heads, rows) {
+    return el('.scroll', {}, el('table', {},
+        el('thead', {}, el('tr', {}, heads.map((h) => el('th', {}, h)))),
+        el('tbody', {}, rows.map((cells) => el('tr', {}, cells.map((c, i) => el('td', { 'data-head': heads[i] }, el('', {}, c ?? ''))))))));
+}
+
+/** A coloured tile with one number. */
+const stat = (color, name, label, value) => el('.stat.' + color, {}, icon(name), el('strong', {}, value), el('span', {}, label));
+
 class ApiError extends Error {
     constructor(status, message, errors = {}) {
         super(message);
@@ -108,7 +135,7 @@ async function load(box, action) {
 
 function dialog(title, ...content) {
     const box = el('dialog', { 'aria-label': title },
-        el('.dialog-head', {}, el('h2', {}, title), el('button.icon', { type: 'button', 'aria-label': t('close'), onclick: () => box.close() }, '✕')),
+        el('.dialog-head', {}, el('h2', {}, title), el('button.round', { type: 'button', 'aria-label': t('close'), onclick: () => box.close() }, icon('close'))),
         ...content);
     box.addEventListener('close', () => box.remove());
     box.addEventListener('click', (event) => event.target === box && box.close());
@@ -200,7 +227,14 @@ function tabs(show) {
 
 if (PC.role) {
     api('notifications').then(({ unread }) => {
-        $('#unread').textContent = unread;
-        $('#unread').hidden = unread === 0;
+        document.querySelectorAll('[data-unread]').forEach((node) => { node.textContent = unread; node.hidden = unread === 0; });
     }).catch(() => {});
 }
+
+/* The bar at the bottom of the phone: which page is open? */
+function markDock() {
+    const here = location.pathname + (location.pathname === '/account' && !location.hash ? '#reservations' : location.pathname === '/' && location.hash !== '#map' ? '' : location.hash);
+    document.querySelectorAll('.dock a').forEach((a) => a.toggleAttribute('aria-current', a.getAttribute('href') === here));
+}
+addEventListener('hashchange', markDock);
+markDock();
