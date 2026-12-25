@@ -1,8 +1,6 @@
-@extends('layouts.app')
-@section('title', __('ui.account'))
+@extends('layouts.app', ['title' => __('ui.account'), 'page' => 'page-account', 'heading' => __('ui.account')])
 @section('content')
-    <div class="page" id="account">
-        <h1>{{ __('ui.account') }}</h1>
+    <div class="page" id="lists">
         @if (auth()->user()->hasPermission('reservations.create'))
             <section>
                 <h2>{{ __('ui.my_reservations') }}</h2>
@@ -18,7 +16,9 @@
             <div id="notifications"></div>
         </section>
     </div>
+    <div class="page details" id="ticket" hidden></div>
 @endsection
 @section('scripts')
+    <script src="/js/barcode.js"></script>
     <script src="/js/account.js"></script>
 @endsection

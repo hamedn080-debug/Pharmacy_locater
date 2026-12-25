@@ -2,9 +2,10 @@
 
 const form = $('#search');
 const results = $('#results');
-const state = { point: null, map: null, layer: null, you: null, points: [], request: null, lastTerm: '' };
+const detail = $('#detail');
+const state = { point: null, map: null, layer: null, route: null, dot: null, points: [], request: null, lastTerm: '', open: null };
 
-/* Search */
+/* ---------- Search ---------- */
 
 function query() {
     const data = new FormData(form);
@@ -26,21 +27,23 @@ async function search() {
     const { signal } = state.request;
 
     if (term.length < 2) {
-        history.replaceState(null, '', '/');
         params.delete('q');
+        history.replaceState(null, '', '/' + location.hash);
         await load(results, async () => {
-            const { pharmacies } = await api('pharmacies?' + params, { signal });
-            draw(Object.values(pharmacies).map((p) => ({ pharmacy: p, text: '＋', kind: 'plain' })));
-            return el('p.empty', {}, t('start'));
+            const data = await api('nearby?' + params, { signal });
+            drawPins(data, true);
+            return data.offers.length
+                ? [el('h2', {}, t('nearest')), carousel(data.offers, data)]
+                : el('p.empty', {}, t('none_open'));
         });
         return;
     }
     if (term === state.lastTerm) params.set('refine', '1');     // same question, other filters
-    history.replaceState(null, '', '/?q=' + encodeURIComponent(term));
+    history.replaceState(null, '', '/?q=' + encodeURIComponent(term) + location.hash);
     await load(results, async () => {
         const data = await api('search?' + params, { signal });
         state.lastTerm = term;
-        drawOffers(data);
+        drawPins(data);
         return render(data, term);
     });
 }
@@ -48,26 +51,21 @@ async function search() {
 function render(data, term) {
     if (data.did_you_mean.length) {
         return el('.empty', {}, el('p', {}, t('did_you_mean', { q: term })),
-            el('.actions', {}, data.did_you_mean.map((name) => el('button.chip', { type: 'button', onclick: () => ask(name) }, name))));
+            el('.actions', {}, data.did_you_mean.map((name) => el('button.chip.violet', { type: 'button', onclick: () => ask(name) }, name))));
     }
     if (!data.medicines.length) return el('p.empty', {}, t('nothing_known', { q: term }));
 
-    const block = (medicine, note = null) => {
+    const block = (medicine, alternative = false) => {
         const offers = data.offers.filter((o) => o.medicine_id === medicine.id);
-        if (note && !offers.length) return null;            // an alternative nobody has is no help
-        return el('article.medicine', {},
-            el('header', {},
-                el('h3', {}, medicine.name_ar),
-                el('p.muted', {}, el('bdi', {}, medicine.name_en), medicine.pack ? '، ' + medicine.pack : '', ' ',
-                    medicine.dispensing === 'otc' ? null : el('span.tag', {}, t(medicine.dispensing)))),
-            offers.length ? offers.map((o) => offerCard(o, medicine, data.pharmacies[o.pharmacy_id])) : nothing(medicine));
+        if (alternative && !offers.length) return null;            // an alternative nobody has is no help
+        return el('article.medicine', {}, el('h2', {}, medicine.name_ar, ' ', el('small', {}, el('bdi', {}, medicine.name_en), offers.length ? '، ' + t('found', { n: offers.length }) : '')),
+            offers.length ? carousel(offers, data) : nothing(medicine));
     };
     const alternatives = data.alternatives.map((m) => block(m, true)).filter(Boolean);
 
     return [
-        el('h2', {}, t('same_medicine'), ' ', el('small', {}, t('found', { n: data.offers.filter((o) => data.medicines.some((m) => m.id === o.medicine_id)).length }))),
         ...data.medicines.map((m) => block(m)),
-        ...(alternatives.length ? [el('h2', {}, t('alternatives')), el('p.notice', {}, t('ask_pharmacist')), ...alternatives] : []),
+        ...(alternatives.length ? [el('h2.apart', {}, t('alternatives')), el('p.notice', {}, t('ask_pharmacist')), ...alternatives] : []),
     ];
 }
 
@@ -82,37 +80,85 @@ function nothing(medicine) {
             && el('button', { type: 'button', onclick: () => tellMe(medicine) }, t('tell_me')));
 }
 
-function offerCard(offer, medicine, pharmacy) {
-    const level = offer.level === 'limited' ? t('level_limited', { n: offer.available }) : t('level_' + offer.level);
-    return el('.offer', { id: 'offer-' + offer.offer_id },
-        el('.offer-main', {},
-            el('h4', {}, pharmacy.name),
-            el('p.muted', {}, pharmacy.address),
-            el('p.facts', {},
-                el('span.level.' + offer.level, {}, level),
-                el('span', {}, t(pharmacy.is_open ? 'open' : 'closed')),
-                pharmacy.distance_km !== null && el('span', {}, t('km', { n: pharmacy.distance_km.toFixed(1) }))),
-            el('p.trust.' + pharmacy.trust, {}, t('trust_' + pharmacy.trust, { ago: ago(pharmacy.stock_updated_at) })),
-            el('.actions', {},
-                offer.can_reserve && (!PC.role || PC.role === 'customer')
-                    && el('button.primary', { type: 'button', onclick: () => reserve(offer, medicine, pharmacy) }, t('reserve')),
-                el('a.button', { href: 'tel:' + pharmacy.phone }, t('call')),
-                el('a.button', { href: directionsUrl(pharmacy), target: '_blank', rel: 'noopener' }, t('directions')),
-                el('button', { type: 'button', onclick: () => share(offer, medicine, pharmacy) }, t('share')),
-                PC.role === 'customer' && el('button', { type: 'button', onclick: () => writeTo(pharmacy) }, t('message')))),
-        el('.stub', {}, el('strong', {}, Number(offer.price).toLocaleString('en')), el('span', {}, t('sdg', { n: '' }).trim())));
-}
-
-/* Actions */
+/* ---------- Cards ---------- */
 
 const label = (medicine) => `${medicine.name_ar} (${medicine.name_en})`;
+const levelText = (offer) => (offer.level === 'limited' ? t('level_limited', { n: offer.available }) : t('level_' + offer.level));
+
+function carousel(offers, data) {
+    const byId = new Map([...data.medicines, ...(data.alternatives ?? [])].map((m) => [m.id, m]));
+    return el('.carousel', {}, offers.map((o) => {
+        const medicine = byId.get(o.medicine_id);
+        const pharmacy = data.pharmacies[o.pharmacy_id];
+        return card(o, medicine, pharmacy, () => openView(pharmacy, o, medicine));
+    }));
+}
+
+/** Second line of a card: where it is, how far, and whether somebody is there now. */
+const place = (p) => [p.address, p.distance_km === null ? null : t('km', { n: p.distance_km.toFixed(1) }), t(p.is_open ? 'open' : 'closed')].filter(Boolean).join('، ');
+
+function card(offer, medicine, pharmacy, onclick) {
+    return el('article.offer', {},
+        el('img', { src: '/img/store.svg', alt: '', width: 68, height: 68 }),
+        el('.offer-text', {},
+            el('h3', {}, onclick ? el('button.cover', { type: 'button', onclick }, pharmacy.name) : pharmacy.name),
+            el('p', {}, medicine.name_ar, ' ', el('bdi', {}, medicine.name_en), medicine.pack ? '، ' + medicine.pack : ''), el('p', {}, place(pharmacy))),
+        el('.offer-foot', {}, el('strong.price', {}, money(offer.price)), el('span.pill.' + offer.level, {}, levelText(offer))));
+}
+
+/* ---------- One pharmacy: the map with the way to it, and everything about the offer ---------- */
+
+function openView(pharmacy, offer = null, medicine = null) {
+    if (!state.open) history.pushState({ view: true }, '', location.pathname + location.search + '#view');
+    state.open = { pharmacy, offer, medicine };
+    showHeading(pharmacy.name, () => history.back());
+    document.body.classList.add('viewing');
+    results.hidden = true;
+    detail.hidden = false;
+
+    const canReserve = offer?.can_reserve && (!PC.role || PC.role === 'customer');
+    detail.replaceChildren(...[
+        el('h2', {}, t(offer ? 'medicine_info' : 'pharmacy_info')), el('hr'),
+        offer && el('p.muted', {}, t(medicine.dispensing), '، ', t('form_' + medicine.form)),
+        offer ? card(offer, medicine, pharmacy) : el('p', {}, place(pharmacy)),
+        el('h4', {}, t('trust_title')),
+        el('p.trust.' + pharmacy.trust, {}, t('trust_' + pharmacy.trust, { ago: ago(pharmacy.stock_updated_at) })),
+        offer?.needs_prescription && el('p.notice', {}, t('prescription_note')),
+        canReserve && el('button.primary.wide', { type: 'button', onclick: () => reserve(offer, medicine, pharmacy) }, t('reserve_now')),
+        el('.quicks', {},
+            quick('phone', t('call'), { href: 'tel:' + pharmacy.phone }),
+            quick('route', t('directions'), { href: directionsUrl(pharmacy), target: '_blank', rel: 'noopener' }),
+            offer && quick('share', t('share'), { onclick: () => share(offer, medicine, pharmacy) }),
+            PC.role === 'customer' && quick('chat', t('message_short'), { onclick: () => writeTo(pharmacy) })),
+    ].filter(Boolean));
+    drawView();
+    scrollTo({ top: 0 });
+    $('.sheet').scrollTop = 0;
+}
+
+function closeView() {
+    if (!state.open) return;
+    state.open = null;
+    document.body.classList.remove('viewing');
+    detail.hidden = true;
+    results.hidden = false;
+    showHeading(null);
+    state.route?.remove();
+    state.route = null;
+    drawAll();
+    fit();
+}
+
+const quick = (name, text, props) => el(props.href ? 'a.quick' : 'button.quick', props.href ? props : { type: 'button', ...props }, icon(name), text);
+
+/* ---------- Actions ---------- */
 
 function reserve(offer, medicine, pharmacy) {
     if (!PC.role) {
-        dialog(t('login_first'), el('p', {}, t('login_first_text')), el('.actions', {}, el('a.button.primary', { href: '/login' }, t('login_first'))));
+        dialog(t('login_first'), el('p', {}, t('login_first_text')), el('a.button.primary.wide', { href: '/login' }, t('login_first')));
         return;
     }
-    const total = el('strong', {}, money(offer.price));
+    const total = el('strong.price', {}, money(offer.price));
     const box = formDialog({
         title: t('reserve_title', { medicine: label(medicine) }),
         note: pharmacy.name + '. ' + t('reserve_note', { hours: duration(PC.rules.hold_minutes) }),
@@ -123,18 +169,15 @@ function reserve(offer, medicine, pharmacy) {
         submit: t('confirm_reserve'),
         onsubmit: async ({ quantity }) => {
             const done = await api('reservations', { method: 'POST', body: { offer_id: offer.offer_id, quantity: Number(quantity) } });
-            dialog(t('reserved'), el('p', {}, t('show_code')), el('p.code', { dir: 'ltr' }, done.code), el('p', {}, pharmacy.name, '، ', t('until', { time: clock(done.expires_at) })),
-                offer.needs_prescription && el('p.notice', {}, t('prescription_note')),
-                el('.actions', {}, el('a.button.primary', { href: directionsUrl(pharmacy), target: '_blank', rel: 'noopener' }, t('directions')), el('a.button', { href: '/account' }, t('my_reservations'))));
-            search();
+            location.href = '/account#r' + done.id;
         },
     });
-    $('form button', box).before(el('p', {}, t('total'), ': ', total), offer.needs_prescription ? el('p.notice', {}, t('prescription_note')) : '');
+    $('form button', box).before(el('p.total', {}, t('total'), total), offer.needs_prescription ? el('p.notice', {}, t('prescription_note')) : '');
 }
 
 function tellMe(medicine) {
     if (!PC.role) {
-        dialog(t('tell_me'), el('.actions', {}, el('a.button.primary', { href: '/login' }, t('login_first'))));
+        dialog(t('tell_me'), el('a.button.primary.wide', { href: '/login' }, t('login_first')));
         return;
     }
     const options = [...form.elements.city_id.options].slice(1).map((o) => ({ value: o.value, label: o.text }));
@@ -156,7 +199,7 @@ async function share(offer, medicine, pharmacy) {
     }
     dialog(t('share'), el('p', {}, text), el('.actions', {},
         el('a.button.primary', { href: 'https://wa.me/?text=' + encodeURIComponent(text), target: '_blank', rel: 'noopener' }, t('whatsapp')),
-        el('button', { type: 'button', onclick: async () => { await navigator.clipboard?.writeText(text); toast(t('copied')); } }, t('share'))));
+        el('button', { type: 'button', onclick: async () => { await navigator.clipboard?.writeText(text); toast(t('copied')); } }, t('copy'))));
 }
 
 function writeTo(pharmacy) {
@@ -174,67 +217,65 @@ function writeTo(pharmacy) {
     });
 }
 
-/* Map */
+/* ---------- Map ---------- */
 
-function drawOffers({ offers, pharmacies, medicines }) {
+/** One pin per pharmacy: what was asked for wins over an alternative. */
+function drawPins({ offers, pharmacies, medicines, alternatives = [] }, everyPharmacy = false) {
+    const byId = new Map([...medicines, ...alternatives].map((m) => [m.id, m]));
     const asked = new Set(medicines.map((m) => m.id));
-    const best = new Map();          // one pin per pharmacy: what was asked for wins over an alternative
+    const best = new Map();
     for (const o of offers) {
         const old = best.get(o.pharmacy_id);
         if (!old || (asked.has(o.medicine_id) && !asked.has(old.medicine_id))) best.set(o.pharmacy_id, o);
     }
-    draw([...best.values()].map((o) => ({
-        pharmacy: pharmacies[o.pharmacy_id], kind: pharmacies[o.pharmacy_id].is_open ? o.level : 'shut',
-        text: Number(o.price).toLocaleString('en'), offer: o.offer_id,
-    })));
+    state.pins = (everyPharmacy ? Object.values(pharmacies).map((p) => p.id) : [...best.keys()]).map((id) => {
+        const pharmacy = pharmacies[id];
+        const offer = best.get(id) ?? null;
+        return { pharmacy, offer, medicine: offer && byId.get(offer.medicine_id), kind: !pharmacy.is_open ? 'shut' : offer?.level ?? 'available' };
+    });
+    state.points = state.pins.map(({ pharmacy }) => [pharmacy.lat, pharmacy.lng]);
+    if (!state.open) { drawAll(); fit(); }
 }
 
-function draw(pins) {
+function drawAll() {
     if (!state.map) return;
     state.layer.clearLayers();
-    for (const { pharmacy, text, kind, offer } of pins) {
-        const marker = PharmaMap.pin({ lat: pharmacy.lat, lng: pharmacy.lng, text, kind, title: pharmacy.name });
-        marker.on('click', () => sheet(pharmacy, offer));
+    for (const { pharmacy, offer, medicine, kind } of state.pins ?? []) {
+        const marker = PharmaMap.pin({ ...pharmacy, kind, title: offer ? `${pharmacy.name}، ${money(offer.price)}` : pharmacy.name });
+        marker.on('click', () => openView(pharmacy, offer, medicine));
         state.layer.addLayer(marker);
     }
-    state.points = pins.map(({ pharmacy }) => [pharmacy.lat, pharmacy.lng]);
-    if (state.point) state.points.push([state.point.lat, state.point.lng]);
-    fit();
 }
 
-/** Leaflet cannot measure a hidden map, so on a phone this waits until the map is opened. */
-function fit() {
-    if (!state.map || !state.points.length || !$('#map').clientWidth) return;
+function drawView() {
+    if (!state.map) return;
+    const { pharmacy, offer } = state.open;
+    state.layer.clearLayers();
+    state.layer.addLayer(PharmaMap.pin({ ...pharmacy, kind: offer?.level ?? 'available', title: pharmacy.name }));
+    state.route?.remove();
+    state.route = null;
     state.map.invalidateSize();
-    state.map.fitBounds(state.points, { padding: [40, 40], maxZoom: 14 });
+    if (!state.point) {
+        state.map.setView([pharmacy.lat, pharmacy.lng], 15);
+        return;
+    }
+    state.route = PharmaMap.line(state.point, pharmacy).addTo(state.map);
+    state.layer.addLayer(PharmaMap.pin({ ...state.point, kind: 'me', title: t('you') }));
+    state.map.fitBounds([[pharmacy.lat, pharmacy.lng], [state.point.lat, state.point.lng]], { paddingTopLeft: [40, 110], paddingBottomRight: [40, 50], maxZoom: 15 });
 }
 
-/** Tapping a pin: the same card as in the list, or the pharmacy itself before a search. */
-function sheet(pharmacy, offerId) {
-    const card = offerId && $('#offer-' + offerId);
-    dialog(pharmacy.name, card
-        ? cardCopy(card)
-        : el('', {}, el('p.muted', {}, pharmacy.address), el('p.facts', {}, el('span', {}, t(pharmacy.is_open ? 'open' : 'closed'))),
-            el('.actions', {}, el('a.button.primary', { href: 'tel:' + pharmacy.phone }, t('call')),
-                el('a.button', { href: directionsUrl(pharmacy), target: '_blank', rel: 'noopener' }, t('directions')))));
+function fit() {
+    const points = state.point ? [...state.points, [state.point.lat, state.point.lng]] : state.points;
+    if (!state.map || !points.length || !$('#map').clientWidth) return;
+    state.map.invalidateSize();
+    state.map.fitBounds(points, { paddingTopLeft: [30, 56], paddingBottomRight: [30, 40], maxZoom: 14 });
 }
 
-/** Buttons of a copied node have no listeners, so each copy presses its original. */
-function cardCopy(card) {
-    const copy = card.cloneNode(true);
-    copy.removeAttribute('id');
-    const originals = card.querySelectorAll('button');
-    copy.querySelectorAll('button').forEach((b, i) => b.addEventListener('click', () => {
-        b.closest('dialog').close();
-        originals[i].click();
-    }));
-    return copy;
-}
-
-function near(button) {
+function near() {
+    const button = $('#near');
     if (state.point) {
         state.point = null;
-        state.you?.remove();
+        state.dot?.remove();
         button.setAttribute('aria-pressed', 'false');
         search();
         return;
@@ -243,29 +284,55 @@ function near(button) {
     const failed = () => { button.disabled = false; toast(t('location_denied'), 'bad'); };
     if (!navigator.geolocation) { failed(); return; }
     navigator.geolocation.getCurrentPosition(({ coords }) => {
-        state.point = { lat: coords.latitude.toFixed(5), lng: coords.longitude.toFixed(5) };
+        state.point = { lat: Number(coords.latitude.toFixed(5)), lng: Number(coords.longitude.toFixed(5)) };
         button.disabled = false;
         button.setAttribute('aria-pressed', 'true');
         toast(t('location_note'));
-        if (state.map) state.you = PharmaMap.pin({ ...state.point, text: t('you'), kind: 'you', title: t('you') }).addTo(state.map);
+        if (state.map) state.dot = PharmaMap.dot(state.point).addTo(state.map);
         form.elements.sort.value = 'distance';
         search();
+        if (state.open) drawView();
     }, failed, { timeout: 10000, maximumAge: 300000 });
 }
 
-/* Start */
+/* ---------- Start ---------- */
 
-form.addEventListener('submit', (event) => { event.preventDefault(); state.lastTerm = ''; document.activeElement.blur(); search(); });
-form.querySelectorAll('select, [type=checkbox]').forEach((input) => input.addEventListener('change', search));
-$('#near').addEventListener('click', (event) => near(event.currentTarget));
+form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    state.lastTerm = '';
+    document.activeElement.blur();
+    if (state.open) history.back();
+    search();
+});
+const filters = $('#filters');
+const cityName = () => { $('#city-name').textContent = form.elements.city_id.selectedOptions[0].text; };
+form.querySelectorAll('select, [type=checkbox]').forEach((input) => input.addEventListener('change', () => { cityName(); search(); }));
+$('#open-filters').addEventListener('click', () => filters.showModal());
+filters.addEventListener('click', (event) => { if (event.target === filters || event.target.closest('[data-close]')) filters.close(); });
+$('#near').addEventListener('click', near);
+$('#locate').addEventListener('click', () => { if (state.open) drawView(); else if (state.point) fit(); else near(); });
+addEventListener('popstate', () => { if (location.hash !== '#view') closeView(); });
 
-document.querySelectorAll('[data-show]').forEach((button) => button.addEventListener('click', () => {
-    $('.split').dataset.view = button.dataset.show;
-    document.querySelectorAll('[data-show]').forEach((b) => b.setAttribute('aria-pressed', b === button));
+/* The bar at the bottom works without reloading the page: a large map, or the search box. */
+function openPart(hash) {
+    $('.split').classList.toggle('big-map', hash === '#map');
     fit();
+    scrollTo({ top: hash === '#map' ? $('.map-box').offsetTop : 0 });
+    if (hash === '#search') form.elements.q.focus();
+}
+document.querySelectorAll('.dock a').forEach((link) => link.addEventListener('click', (event) => {
+    const url = new URL(link.href);
+    if (url.pathname !== '/') return;
+    event.preventDefault();
+    history.replaceState(null, '', location.pathname + location.search + url.hash);
+    markDock();
+    openPart(url.hash);
 }));
 
 form.elements.q.value = new URLSearchParams(location.search).get('q') ?? '';
+if (location.hash === '#view') history.replaceState(null, '', location.pathname + location.search);
 state.map = PharmaMap.create($('#map'), { lat: 15.55, lng: 32.53, zoom: 6 });
 if (state.map) state.layer = PharmaMap.layer(state.map);
+else $('#locate').hidden = true;
+openPart(location.hash);
 search();

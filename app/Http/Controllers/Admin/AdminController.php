@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Notifications\PharmaNotification;
 use App\Support\ArabicNormalizer;
 use App\Support\CompositionKey;
+use App\Support\DailySeries;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -33,6 +34,11 @@ class AdminController extends Controller
                 'medicines' => Medicine::where('is_active', true)->count(),
                 'customers' => User::whereRelation('role', 'name', 'customer')->count(),
             ],
+            'daily' => DailySeries::fill(DB::select(
+                'SELECT DATE(created_at) AS day, COUNT(*) AS searches, SUM(CASE WHEN results_count = 0 THEN 1 ELSE 0 END) AS not_found
+                   FROM search_logs WHERE created_at >= ? GROUP BY DATE(created_at)',
+                [now()->subDays(DailySeries::DAYS - 1)->toDateString()]
+            ), ['searches', 'not_found'], now()),
             // What people look for and do not find: the seed of the demand gap report.
             'missing' => DB::table('search_logs')->where('results_count', 0)->where('created_at', '>=', now()->subDays(30))
                 ->groupBy('normalized_term')->orderByDesc('searches')->limit(10)
@@ -49,7 +55,7 @@ class AdminController extends Controller
             'pharmacies' => DB::table('pharmacies AS p')->join('users AS u', 'u.id', '=', 'p.owner_id')
                 ->join('cities AS c', 'c.id', '=', 'p.city_id')->where('p.review_status', $status)->orderBy('p.id')
                 ->get(['p.id', 'p.name_ar', 'p.license_number', 'p.phone', 'p.address_ar', 'p.latitude', 'p.longitude',
-                    'c.name_ar AS city', 'u.name AS owner', 'u.email']),
+                    'p.review_status AS status', 'c.name_ar AS city', 'u.name AS owner']),
         ]);
     }
 

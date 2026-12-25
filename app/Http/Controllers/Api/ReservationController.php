@@ -28,7 +28,7 @@ class ReservationController extends Controller
             ->where('r.customer_id', $request->user()->id)
             ->orderByDesc('r.id')->limit(50)
             ->get(['r.id', 'r.code', 'r.quantity', 'r.unit_price', 'r.status', 'r.expires_at',
-                DB::raw(Medicine::LABEL), 'm.dispensing_type', 'p.name_ar AS pharmacy', 'p.phone', 'p.latitude', 'p.longitude']);
+                DB::raw(Medicine::LABEL), 'm.dispensing_type', 'm.dosage_form', 'p.name_ar AS pharmacy', 'p.address_ar AS address', 'p.phone', 'p.latitude', 'p.longitude']);
 
         // Between the end of a hold and the next scheduler run the row still says "active".
         $now = now()->toDateTimeString();

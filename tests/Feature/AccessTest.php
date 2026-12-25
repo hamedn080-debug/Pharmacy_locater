@@ -29,6 +29,7 @@ class AccessTest extends TestCase
 
         $this->actingAs($this->user('admin'));
         $this->get('/admin')->assertOk();
+        $this->getJson('/api/v1/admin/overview')->assertOk();
         $this->getJson('/api/v1/owner/pharmacies')->assertForbidden();
     }
 

@@ -39,19 +39,19 @@ class SearchController extends Controller
         }
 
         return response()->json([
-            'medicines' => array_map($this->medicine(...), $sure),
-            'alternatives' => array_map($this->medicine(...), $alternatives),
+            'medicines' => array_map(self::medicine(...), $sure),
+            'alternatives' => array_map(self::medicine(...), $alternatives),
             'did_you_mean' => $sure === [] ? array_map(static fn ($m) => $m->name_ar, array_slice($matches, 0, 3)) : [],
             'offers' => $offers,
             'pharmacies' => (object) array_intersect_key($pharmacies, array_flip(array_column($offers, 'pharmacy_id'))),
         ]);
     }
 
-    /** @return array<string, mixed> */
-    private function medicine(object $m): array
+    /** @return array<string, mixed> what the browser may know about a medicine */
+    public static function medicine(object $m): array
     {
         return [
-            'id' => (int) $m->id, 'name_ar' => $m->name_ar, 'name_en' => $m->name_en,
+            'id' => (int) ($m->medicine_id ?? $m->id), 'name_ar' => $m->name_ar, 'name_en' => $m->name_en,
             'form' => $m->dosage_form, 'pack' => $m->pack_size, 'dispensing' => $m->dispensing_type,
         ];
     }
